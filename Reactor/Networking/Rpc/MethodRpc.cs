@@ -34,11 +34,15 @@ public class MethodRpc : UnsafeCustomRpc, IDisposable
     /// <param name="id">The id of the rpc.</param>
     /// <param name="option">The send option of the rpc.</param>
     /// <param name="localHandling">The local handling method of the rpc.</param>
-    public MethodRpc(BasePlugin plugin, MethodInfo method, uint id, SendOption option, RpcLocalHandling localHandling) : base(plugin, id)
+    /// <param name="targetParam">The parameter to get the target client from, if any.</param>
+    /// <param name="hostOnly">Whether to send the RPC only to the host.</param>
+    public MethodRpc(BasePlugin plugin, MethodInfo method, uint id, SendOption option, RpcLocalHandling localHandling, string? targetParam = null, bool hostOnly = false) : base(plugin, id)
     {
         Method = method;
         LocalHandling = localHandling;
         SendOption = option;
+        TargetParameter = targetParam;
+        HostOnly = hostOnly;
 
         _params = method.GetParameters();
 
@@ -68,6 +72,26 @@ public class MethodRpc : UnsafeCustomRpc, IDisposable
             InnerNetObjectType = method.DeclaringType;
         }
 
+        if (TargetParameter != null)
+        {
+            if (HostOnly)
+            {
+                throw new ArgumentException("Cannot define rpc both addressed to host and define a Target Client.");
+            }
+
+            var param = Array.Find(_params, p => p.Name == TargetParameter);
+
+            if (param == null)
+            {
+                throw new ArgumentException("Target Client parameter isn't part of method rpc signature.", nameof(method));
+            }
+
+            if (!typeof(InnerNetObject).IsAssignableFrom(param.ParameterType) && param.ParameterType != typeof(int))
+            {
+                throw new ArgumentException("Target Client parameter has to be an InnerNetObject or int", nameof(method));
+            }
+        }
+
         _handle = Hook(method, _params, method.IsStatic);
     }
 
@@ -92,6 +116,16 @@ public class MethodRpc : UnsafeCustomRpc, IDisposable
     /// Gets the method of the method rpc.
     /// </summary>
     public MethodInfo Method { get; }
+
+    /// <summary>
+    /// Gets the method's parameter to get the target client, if any.
+    /// </summary>
+    public string? TargetParameter { get; }
+
+    /// <summary>
+    /// Gets a value indicating whether the RPC is only sent to the host.
+    /// </summary>
+    public bool HostOnly { get; }
 
     /// <inheritdoc />
     protected internal override bool IsSingleton => false;
@@ -150,14 +184,18 @@ public class MethodRpc : UnsafeCustomRpc, IDisposable
     /// </summary>
     /// <param name="innerNetObject">The <see cref="InnerNetObject"/> to send the rpc on.</param>
     /// <param name="args">The arguments to serialize and send.</param>
-    public void Send(InnerNetObject innerNetObject, object[] args)
+    /// <param name="targetClientId">The id of the target client. -1 broadcasts without specific target.</param>
+    public void Send(InnerNetObject innerNetObject, object[] args, int targetClientId = -1)
     {
-        UnsafeSend(innerNetObject, args);
+        UnsafeSend(innerNetObject, args, targetClientId: targetClientId);
     }
 
     private static readonly MethodInfo _sendMethod = AccessTools.Method(typeof(MethodRpc), nameof(Send));
     private static readonly MethodInfo _fromIntPtr = AccessTools.Method(typeof(GCHandle), nameof(GCHandle.FromIntPtr));
     private static readonly MethodInfo _targetGetter = AccessTools.PropertyGetter(typeof(GCHandle), nameof(GCHandle.Target));
+    private static readonly MethodInfo _clientGetter = AccessTools.PropertyGetter(typeof(AmongUsClient), nameof(AmongUsClient.Instance));
+    private static readonly MethodInfo _hostIdGetter = AccessTools.PropertyGetter(typeof(InnerNetClient), nameof(InnerNetClient.HostId));
+    private static readonly MethodInfo _ownerIdGetter = AccessTools.PropertyGetter(typeof(InnerNetObject), nameof(InnerNetObject.OwnerId));
 
     // ReSharper disable once NotAccessedField.Local
     private Hook? _hook;
@@ -196,6 +234,12 @@ public class MethodRpc : UnsafeCustomRpc, IDisposable
             foreach (var parameter in parameters)
             {
                 dynamicMethod.DefineParameter(parameter.Position + (isStatic ? 0 : 1), ParameterAttributes.None, parameter.Name);
+            }
+
+            var targetClientIndex = -1;
+            if (!HostOnly && TargetParameter != null)
+            {
+                targetClientIndex = Array.FindIndex(parameters, p => p.Name == TargetParameter);
             }
 
             var il = dynamicMethod.GetILGenerator();
@@ -251,6 +295,26 @@ public class MethodRpc : UnsafeCustomRpc, IDisposable
                 }
 
                 il.Emit(OpCodes.Stelem_Ref);
+            }
+
+            if (HostOnly)
+            {
+                il.Emit(OpCodes.Call, _clientGetter);
+                il.Emit(OpCodes.Callvirt, _hostIdGetter);
+            }
+            else if (targetClientIndex >= 0)
+            {
+                il.Emit(OpCodes.Ldarg, targetClientIndex + (isStatic ? 0 : 1));
+
+                var parameter = parameters[targetClientIndex];
+                if (typeof(InnerNetObject).IsAssignableFrom(parameter.ParameterType))
+                {
+                    il.Emit(OpCodes.Callvirt, _ownerIdGetter);
+                }
+            }
+            else
+            {
+                il.Emit(OpCodes.Ldc_I4_M1);
             }
 
             il.Emit(OpCodes.Call, _sendMethod);
