@@ -187,7 +187,7 @@ public class MethodRpc : UnsafeCustomRpc, IDisposable
     /// <param name="targetClientId">The id of the target client. -1 broadcasts without specific target.</param>
     public void Send(InnerNetObject innerNetObject, object[] args, int targetClientId = -1)
     {
-        UnsafeSend(innerNetObject, args, targetClientId: targetClientId);
+        UnsafeSend(innerNetObject, args, targetClientId);
     }
 
     private static readonly MethodInfo _sendMethod = AccessTools.Method(typeof(MethodRpc), nameof(Send));
