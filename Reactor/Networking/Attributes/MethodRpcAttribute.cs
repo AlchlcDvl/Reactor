@@ -26,14 +26,14 @@ public sealed class MethodRpcAttribute : Attribute
     public uint Id { get; }
 
     /// <summary>
-    /// Gets the method's parameter to get the target client, if any.
+    /// Gets or sets the method's parameter to get the target client, if any.
     /// </summary>
-    public string? TargetParameter { get; }
+    public string? TargetParameter { get; set; }
 
     /// <summary>
-    /// Gets a value indicating whether the RPC should only be sent to the host.
+    /// Gets or sets a value indicating whether the RPC should only be sent to the host.
     /// </summary>
-    public bool HostOnly { get; }
+    public bool HostOnly { get; set; }
 
     /// <summary>
     /// Gets or sets the send option of the rpc.
@@ -51,30 +51,6 @@ public sealed class MethodRpcAttribute : Attribute
     [Obsolete("Non-immediate RPCs were removed in 2025.5.20. All RPCs are immediate. This property will be removed in a future version.", true)]
     [EditorBrowsable(EditorBrowsableState.Never)]
     public bool SendImmediately { get; set; } = true;
-
-    /// <summary>
-    /// Initializes a new instance of the <see cref="MethodRpcAttribute"/> class.
-    /// </summary>
-    /// <param name="id">The id of the rpc.</param>
-    /// <param name="targetParam">The parameter to get the target client from, if any.</param>
-    public MethodRpcAttribute(uint id, string? targetParam)
-    {
-        Id = id;
-        TargetParameter = targetParam;
-        HostOnly = false;
-    }
-
-    /// <summary>
-    /// Initializes a new instance of the <see cref="MethodRpcAttribute"/> class.
-    /// </summary>
-    /// <param name="id">The id of the rpc.</param>
-    /// <param name="hostOnly">Whether to send the RPC only to the host.</param>
-    public MethodRpcAttribute(uint id, bool hostOnly)
-    {
-        Id = id;
-        TargetParameter = null;
-        HostOnly = hostOnly;
-    }
 
     /// <summary>
     /// Initializes a new instance of the <see cref="MethodRpcAttribute"/> class.
