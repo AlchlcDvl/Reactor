@@ -100,13 +100,13 @@ public partial class ExamplePlugin : BasePlugin
         Logger<ExamplePlugin>.Info($"{player.Data.PlayerName} text: {text} number: {number} testPlayer: {testPlayer.NetId}");
     }
 
-    [MethodRpc((uint) CustomRpcCalls.TargetRpcExample, nameof(target))]
+    [MethodRpc((uint) CustomRpcCalls.TargetRpcExample, TargetParameter = nameof(target))]
     public static void RpcSayTo(PlayerControl player, PlayerControl target, string text)
     {
         Logger<ExamplePlugin>.Info($"{player.Data.PlayerName} text: {text} sentOnlyTo: {target.NetId}");
     }
 
-    [MethodRpc((uint) CustomRpcCalls.HostRpcExample, true)]
+    [MethodRpc((uint) CustomRpcCalls.HostRpcExample, HostOnly = true)]
     public static void RpcSayToHost(PlayerControl player, string text)
     {
         Logger<ExamplePlugin>.Info($"{player.Data.PlayerName} text: {text} amHost: {AmongUsClient.Instance.AmHost} (should always be true)");

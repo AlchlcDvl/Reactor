@@ -205,7 +205,7 @@ public static class MessageSerializer
             return false;
 
         // new() constraint
-        if (attributes.HasFlag(GenericParameterAttributes.DefaultConstructorConstraint) && !targetType.IsValueType && targetType.GetConstructor(Type.EmptyTypes) == null)
+        if (attributes.HasFlag(GenericParameterAttributes.DefaultConstructorConstraint) && !targetType.IsValueType && _constructors.GetOrAdd(targetType, GetConstruct) == null)
             return false;
 
         // notnull constraint

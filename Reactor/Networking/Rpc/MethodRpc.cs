@@ -50,14 +50,14 @@ public class MethodRpc : UnsafeCustomRpc, IDisposable
         {
             if (_params.Length == 0)
             {
-                throw new ArgumentException("Static method rpc requires at least one argument", nameof(method));
+                throw new ArgumentException($"Static method rpc requires at least one argument: {method.DeclaringType!.Name}.{method.Name}", nameof(method));
             }
 
-            var innerNetObjectType = _params.First().ParameterType;
+            var innerNetObjectType = _params[0].ParameterType;
 
             if (!typeof(InnerNetObject).IsAssignableFrom(innerNetObjectType))
             {
-                throw new ArgumentException("First argument of a static method rpc has to be an InnerNetObject", nameof(method));
+                throw new ArgumentException($"First argument of a static method rpc has to be an InnerNetObject: {method.DeclaringType!.Name}.{method.Name}", nameof(method));
             }
 
             InnerNetObjectType = innerNetObjectType;
@@ -66,7 +66,7 @@ public class MethodRpc : UnsafeCustomRpc, IDisposable
         {
             if (!typeof(InnerNetObject).IsAssignableFrom(method.DeclaringType))
             {
-                throw new ArgumentException("Declaring type of an instance method rpc has to be an InnerNetObject", nameof(method));
+                throw new ArgumentException($"Declaring type of an instance method rpc has to be an InnerNetObject: {method.DeclaringType!.Name}.{method.Name}", nameof(method));
             }
 
             InnerNetObjectType = method.DeclaringType;
@@ -76,19 +76,19 @@ public class MethodRpc : UnsafeCustomRpc, IDisposable
         {
             if (HostOnly)
             {
-                throw new ArgumentException("Cannot define rpc both addressed to host and define a Target Client.");
+                throw new ArgumentException($"Cannot define rpc both addressed to host and define a target client: {method.DeclaringType!.Name}.{method.Name}");
             }
 
             var param = Array.Find(_params, p => p.Name == TargetParameter);
 
             if (param == null)
             {
-                throw new ArgumentException("Target Client parameter isn't part of method rpc signature.", nameof(method));
+                throw new ArgumentException($"Target Client parameter isn't part of method rpc signature: {method.DeclaringType!.Name}.{method.Name}", nameof(method));
             }
 
             if (!typeof(InnerNetObject).IsAssignableFrom(param.ParameterType) && param.ParameterType != typeof(int))
             {
-                throw new ArgumentException("Target Client parameter has to be an InnerNetObject or int", nameof(method));
+                throw new ArgumentException($"Target Client parameter has to be an InnerNetObject or int: {method.DeclaringType!.Name}.{method.Name}", nameof(method));
             }
         }
 
