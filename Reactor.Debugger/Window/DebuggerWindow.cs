@@ -29,7 +29,7 @@ internal sealed class DebuggerWindow : MonoBehaviour
     [HideFromIl2Cpp]
     public BaseTab SelectedTab { get; private set; }
 
-    public DebuggerWindow(IntPtr ptr) : base(ptr)
+    public DebuggerWindow(nint ptr) : base(ptr)
     {
         SelectedTab = Tabs[0];
 

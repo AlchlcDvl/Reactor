@@ -75,21 +75,22 @@ internal static class CustomServersPatch
             var stateMachine = new Il2CppStateMachineWrapper<AmongUsClient>(__instance);
 
             // Skip to state 1 which just calls CoJoinOnlineGameDirect
-            if (stateMachine.State == 0 && !ServerManager.Instance.IsHttp)
+            if (stateMachine.State != 0 || ServerManager.Instance.IsHttp)
             {
-                stateMachine.State = 1;
-                var lambdaType = stateMachine.GetParameter<Il2CppObjectBase>("__8__1").GetType();
-                var newDisplayClassObject = Activator.CreateInstance(lambdaType);
-                if (newDisplayClassObject == null)
-                {
-                    throw new InvalidOperationException($"Could not create display class of type '{lambdaType}'.");
-                }
-
-                var wrappedDisplayClassObject = new Il2CppCompilerGeneratedObjectWrapper(newDisplayClassObject);
-                wrappedDisplayClassObject.SetField("matchmakerToken", string.Empty);
-
-                stateMachine.SetParameter("__8__1", newDisplayClassObject);
+                return;
             }
+            stateMachine.State = 1;
+            var lambdaType = stateMachine.GetParameter<Il2CppObjectBase>("__8__1").GetType();
+            var newDisplayClassObject = Activator.CreateInstance(lambdaType);
+            if (newDisplayClassObject == null)
+            {
+                throw new InvalidOperationException($"Could not create display class of type '{lambdaType}'.");
+            }
+
+            var wrappedDisplayClassObject = new Il2CppCompilerGeneratedObjectWrapper(newDisplayClassObject);
+            wrappedDisplayClassObject.SetField("matchmakerToken", string.Empty);
+
+            stateMachine.SetParameter("__8__1", newDisplayClassObject);
         }
     }
 }

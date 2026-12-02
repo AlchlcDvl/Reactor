@@ -62,9 +62,9 @@ public partial class ReactorPlugin : BasePlugin
 
         Harmony.PatchAll();
 
-        this.AddComponent<ReactorComponent>().Plugin = this;
-        this.AddComponent<Coroutines.Component>();
-        this.AddComponent<Dispatcher>();
+        AddComponent<ReactorComponent>().Plugin = this;
+        AddComponent<Coroutines.Component>();
+        AddComponent<Dispatcher>();
 
         ReactorVersionShower.Initialize();
         FreeNamePatch.Initialize();
@@ -89,37 +89,34 @@ public partial class ReactorPlugin : BasePlugin
     }
 
     [RegisterInIl2Cpp]
-    private sealed class ReactorComponent : MonoBehaviour
+    private sealed class ReactorComponent(nint ptr) : MonoBehaviour(ptr)
     {
         [HideFromIl2Cpp]
         public ReactorPlugin? Plugin { get; internal set; }
 
-        public ReactorComponent(IntPtr ptr) : base(ptr)
-        {
-        }
-
         private void Update()
         {
-            if (Input.GetKeyDown(KeyCode.F5))
+            if (!Input.GetKeyDown(KeyCode.F5))
             {
-                Plugin!.Log.LogInfo("Reloading all configs");
+                return;
+            }
+            Plugin!.Log.LogInfo("Reloading all configs");
 
-                foreach (var pluginInfo in IL2CPPChainloader.Instance.Plugins.Values)
+            foreach (var pluginInfo in IL2CPPChainloader.Instance.Plugins.Values)
+            {
+                var config = ((BasePlugin) pluginInfo.Instance).Config;
+                if (config.Count == 0)
                 {
-                    var config = ((BasePlugin) pluginInfo.Instance).Config;
-                    if (config.Count == 0)
-                    {
-                        continue;
-                    }
+                    continue;
+                }
 
-                    try
-                    {
-                        config.Reload();
-                    }
-                    catch (Exception e)
-                    {
-                        Plugin.Log.LogWarning($"Exception occured during reload of {pluginInfo.Metadata.Name}: {e}");
-                    }
+                try
+                {
+                    config.Reload();
+                }
+                catch (Exception e)
+                {
+                    Plugin.Log.LogWarning($"Exception occured during reload of {pluginInfo.Metadata.Name}: {e}");
                 }
             }
         }

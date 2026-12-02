@@ -67,8 +67,7 @@ public sealed class RegisterInIl2CppAttribute : Attribute
     /// <param name="assembly">The assembly to search.</param>
     public static void Register(Assembly assembly)
     {
-        if (_registeredAssemblies.Contains(assembly)) return;
-        _registeredAssemblies.Add(assembly);
+        if (!_registeredAssemblies.Add(assembly)) return;
 
         foreach (var type in assembly.GetTypes())
         {

@@ -12,13 +12,10 @@ namespace Reactor.Networking.Rpc;
 /// <typeparam name="TPlugin">The type of the plugin the the rpc is attached to.</typeparam>
 /// <typeparam name="TInnerNetObject">The type of the <see cref="InnerNetObject"/>.</typeparam>
 /// <typeparam name="TData">The type of the rpc data.</typeparam>
-public abstract class CustomRpc<TPlugin, TInnerNetObject, TData> : UnsafeCustomRpc where TPlugin : BasePlugin where TInnerNetObject : InnerNetObject
+public abstract class CustomRpc<TPlugin, TInnerNetObject, TData>(TPlugin plugin, uint id) : UnsafeCustomRpc(plugin, id)
+    where TPlugin : BasePlugin
+    where TInnerNetObject : InnerNetObject
 {
-    /// <inheritdoc />
-    protected CustomRpc(TPlugin plugin, uint id) : base(plugin, id)
-    {
-    }
-
     /// <inheritdoc cref="UnsafeCustomRpc.UnsafePlugin"/>
     public TPlugin Plugin => (TPlugin) UnsafePlugin;
 
@@ -95,13 +92,10 @@ public abstract class CustomRpc<TPlugin, TInnerNetObject, TData> : UnsafeCustomR
 /// </summary>
 /// <typeparam name="TPlugin">The type of the plugin the the rpc is attached to.</typeparam>
 /// <typeparam name="TInnerNetObject">The type of the <see cref="InnerNetObject"/>.</typeparam>
-public abstract class CustomRpc<TPlugin, TInnerNetObject> : UnsafeCustomRpc where TPlugin : BasePlugin where TInnerNetObject : InnerNetObject
+public abstract class CustomRpc<TPlugin, TInnerNetObject>(TPlugin plugin, uint id) : UnsafeCustomRpc(plugin, id)
+    where TPlugin : BasePlugin
+    where TInnerNetObject : InnerNetObject
 {
-    /// <inheritdoc />
-    protected CustomRpc(TPlugin plugin, uint id) : base(plugin, id)
-    {
-    }
-
     /// <inheritdoc cref="UnsafeCustomRpc.UnsafePlugin"/>
     public TPlugin Plugin => (TPlugin) UnsafePlugin;
 

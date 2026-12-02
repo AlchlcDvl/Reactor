@@ -5,7 +5,6 @@ using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using Il2CppInterop.Runtime.InteropTypes.Arrays;
-using Reactor.Utilities.Extensions;
 using UnityEngine;
 
 namespace Reactor.Utilities;
@@ -112,7 +111,7 @@ public static class AssetBundleManager
 
             var length = (int) stream.Length;
             data = new Il2CppStructArray<byte>(length);
-            if (stream.Read(data.ToSpan()) < length) throw new IOException("Failed to read in full");
+            if (stream.Read([.. data]) < length) throw new IOException("Failed to read in full");
 
             return true;
         }
@@ -125,8 +124,8 @@ public static class AssetBundleManager
     /// Synchronously loads an <see cref="AssetBundle"/> named <paramref name="name"/> from the calling assembly.
     /// </summary>
     /// <param name="name">The name of the asset bundle.</param>
-    /// <returns>The loaded assetbundle.</returns>
-    /// <exception cref="AssetBundleNotFoundException">Couldn't find an assetbundle named <paramref name="name"/>.</exception>
+    /// <returns>The loaded asset bundle.</returns>
+    /// <exception cref="AssetBundleNotFoundException">Couldn't find an asset bundle named <paramref name="name"/>.</exception>
     public static AssetBundle Load(string name)
     {
         return Load(Assembly.GetCallingAssembly(), name);
@@ -137,8 +136,8 @@ public static class AssetBundleManager
     /// </summary>
     /// <param name="assembly">The specified assembly.</param>
     /// <param name="name">The name of the asset bundle.</param>
-    /// <returns>The loaded assetbundle.</returns>
-    /// <exception cref="AssetBundleNotFoundException">Couldn't find an assetbundle named <paramref name="name"/>.</exception>
+    /// <returns>The loaded asset bundle.</returns>
+    /// <exception cref="AssetBundleNotFoundException">Couldn't find an asset bundle named <paramref name="name"/>.</exception>
     public static AssetBundle Load(Assembly assembly, string name)
     {
         return TryLoad(assembly, GetFileName(name, includeArchitecture: true))
@@ -165,8 +164,8 @@ public static class AssetBundleManager
     /// Asynchronously loads an <see cref="AssetBundle"/> named <paramref name="name"/> from the calling assembly.
     /// </summary>
     /// <param name="name">The name of the asset bundle.</param>
-    /// <returns>The loaded assetbundle.</returns>
-    /// <exception cref="AssetBundleNotFoundException">Couldn't find an assetbundle named <paramref name="name"/>.</exception>
+    /// <returns>The loaded asset bundle.</returns>
+    /// <exception cref="AssetBundleNotFoundException">Couldn't find an asset bundle named <paramref name="name"/>.</exception>
     public static AssetBundleCreateRequest LoadAsync(string name)
     {
         return LoadAsync(Assembly.GetCallingAssembly(), name);
@@ -177,8 +176,8 @@ public static class AssetBundleManager
     /// </summary>
     /// <param name="assembly">The specified assembly.</param>
     /// <param name="name">The name of the asset bundle.</param>
-    /// <returns>The loaded assetbundle.</returns>
-    /// <exception cref="AssetBundleNotFoundException">Couldn't find an assetbundle named <paramref name="name"/>.</exception>
+    /// <returns>The loaded asset bundle.</returns>
+    /// <exception cref="AssetBundleNotFoundException">Couldn't find an asset bundle named <paramref name="name"/>.</exception>
     public static AssetBundleCreateRequest LoadAsync(Assembly assembly, string name)
     {
         return TryLoadAsync(assembly, GetFileName(name, includeArchitecture: true))
@@ -203,11 +202,11 @@ public static class AssetBundleManager
 }
 
 /// <summary>
-/// The exception that is thrown when an assetbundle is not found.
+/// The exception that is thrown when an asset bundle is not found.
 /// </summary>
 public class AssetBundleNotFoundException : IOException
 {
-    internal AssetBundleNotFoundException(string name) : base("Couldn't find an assetbundle named " + name)
+    internal AssetBundleNotFoundException(string name) : base("Couldn't find an asset bundle named " + name)
     {
     }
 }

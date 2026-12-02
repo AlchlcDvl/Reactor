@@ -20,7 +20,7 @@ public static class CustomStringName
     }
 
     /// <summary>
-    /// Creates, registeres and returns a unique <see cref="StringNames"/> value.
+    /// Creates, registers and returns a unique <see cref="StringNames"/> value.
     /// </summary>
     /// <param name="text">The text.</param>
     /// <returns>A unique <see cref="StringNames"/>.</returns>

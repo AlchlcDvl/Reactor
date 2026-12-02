@@ -159,20 +159,20 @@ public abstract class UnsafeCustomRpc
         {
             if (__instance._state != ConnectionState.Connected) return true;
 
-            if (msg.SendOption == SendOption.Reliable && AckCallbacks.TryRemove(msg, out var ackCallback))
+            if (msg.SendOption != SendOption.Reliable || !AckCallbacks.TryRemove(msg, out var ackCallback))
             {
-                var buffer = new Il2CppStructArray<byte>(msg.Length);
-                Buffer.BlockCopy(new Il2CppSystem.Array(msg.Buffer.Pointer), 0, new Il2CppSystem.Array(buffer.Pointer), 0, msg.Length);
-
-                __instance.ResetKeepAliveTimer();
-
-                __instance.AttachReliableID(buffer, 1, ackCallback);
-                __instance.WriteBytesToConnection(buffer, buffer.Length);
-
-                return false;
+                return true;
             }
 
-            return true;
+            var buffer = new Il2CppStructArray<byte>(msg.Length);
+            Buffer.BlockCopy(new Il2CppSystem.Array(msg.Buffer.Pointer), 0, new Il2CppSystem.Array(buffer.Pointer), 0, msg.Length);
+
+            __instance.ResetKeepAliveTimer();
+
+            __instance.AttachReliableID(buffer, 1, ackCallback);
+            __instance.WriteBytesToConnection(buffer, buffer.Length);
+
+            return false;
         }
     }
 }

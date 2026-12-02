@@ -74,101 +74,99 @@ internal static class ClientPatches
                 return false;
             }
 
-            if (reader.Tag == (byte) GameDataTypes.SceneChangeFlag && ReactorConnection.Instance?.Syncer == Syncer.Host)
+            if (reader.Tag != (byte) GameDataTypes.SceneChangeFlag || ReactorConnection.Instance?.Syncer != Syncer.Host)
+                return true;
+
+            var clientId = reader.ReadPackedInt32();
+            var clientData = innerNetClient.FindClientById(clientId);
+            var sceneName = reader.ReadString();
+
+            if (clientData != null && !string.IsNullOrWhiteSpace(sceneName))
             {
-                var clientId = reader.ReadPackedInt32();
-                var clientData = innerNetClient.FindClientById(clientId);
-                var sceneName = reader.ReadString();
+                ReactorClientData? reactorClientData = null;
 
-                if (clientData != null && !string.IsNullOrWhiteSpace(sceneName))
+                // PATCH - Read injected ReactorHandshakeC2S
                 {
-                    ReactorClientData? reactorClientData = null;
-
-                    // PATCH - Read injected ReactorHandshakeC2S
+                    if (reader.BytesRemaining >= ReactorHeader.Size && ReactorHeader.Read(reader))
                     {
-                        if (reader.BytesRemaining >= ReactorHeader.Size && ReactorHeader.Read(reader))
-                        {
-                            ModdedHandshakeC2S.Deserialize(reader, out var mods);
+                        ModdedHandshakeC2S.Deserialize(reader, out var mods);
 
-                            reactorClientData = new ReactorClientData(clientData, mods);
-                            ReactorClientData.Set(clientId, reactorClientData);
+                        reactorClientData = new ReactorClientData(clientData, mods);
+                        ReactorClientData.Set(clientId, reactorClientData);
 
-                            Debug("Received reactor handshake for " + clientData.PlayerName);
-                        }
-
-                        if (innerNetClient.AmHost)
-                        {
-                            if (reactorClientData == null && ModList.IsAnyModRequiredOnAllClients)
-                            {
-                                IEnumerator CoKick()
-                                {
-                                    var startTime = DateTimeOffset.UtcNow;
-                                    string? playerName;
-
-                                    do
-                                    {
-                                        yield return null;
-
-                                        if (DateTimeOffset.UtcNow - startTime > TimeSpan.FromSeconds(2))
-                                        {
-                                            playerName = "(unknown)";
-                                            break;
-                                        }
-
-                                        playerName = GameData.Instance.GetPlayerByClient(clientData)?.PlayerName;
-                                    } while (string.IsNullOrEmpty(playerName));
-
-                                    Warning("Kicking " + playerName + " for not having Reactor installed");
-
-                                    const int ChatMessageLimit = 100;
-
-                                    var chatText = $"{playerName} tried joining without the following mods:";
-                                    foreach (var mod in ModList.Current.Where(m => m.IsRequiredOnAllClients))
-                                    {
-                                        chatText += $"\n- {mod}";
-                                    }
-
-                                    HudManager.Instance.Chat.AddChat(PlayerControl.LocalPlayer, chatText, false);
-
-                                    if (DataManager.Settings.Multiplayer.ChatMode == QuickChatModes.FreeChatOrQuickChat)
-                                    {
-                                        var truncatedChatText = chatText.Length > ChatMessageLimit
-                                            ? chatText[..(ChatMessageLimit - 3)] + "..."
-                                            : chatText;
-
-                                        // Write SendChat directly instead of using RpcSendChat so we can call AddChat ourselves
-                                        var messageWriter = AmongUsClient.Instance.StartRpcImmediately(PlayerControl.LocalPlayer.NetId, (byte) RpcCalls.SendChat, SendOption.Reliable);
-                                        messageWriter.Write(truncatedChatText);
-                                        messageWriter.EndMessage();
-                                    }
-
-                                    innerNetClient.KickPlayer(clientData.Id, false);
-                                }
-
-                                innerNetClient.StartCoroutine(CoKick());
-                            }
-                            else if (!Mod.Validate(reactorClientData?.Mods ?? Array.Empty<Mod>(), ModList.Current, out var reason))
-                            {
-                                innerNetClient.KickWithReason(clientData.Id, reason);
-                                __result = false;
-                                return false;
-                            }
-                        }
+                        Debug("Received reactor handshake for " + clientData.PlayerName);
                     }
 
-                    innerNetClient.StartCoroutine(innerNetClient.CoOnPlayerChangedScene(clientData, sceneName));
-                }
-                else
-                {
-                    UnityEngine.Debug.Log($"Couldn't find client {clientId} to change scene to {sceneName}");
-                    reader.Recycle();
+                    if (innerNetClient.AmHost)
+                    {
+                        if (reactorClientData == null && ModList.IsAnyModRequiredOnAllClients)
+                        {
+                            IEnumerator CoKick()
+                            {
+                                var startTime = DateTimeOffset.UtcNow;
+                                string? playerName;
+
+                                do
+                                {
+                                    yield return null;
+
+                                    if (DateTimeOffset.UtcNow - startTime > TimeSpan.FromSeconds(2))
+                                    {
+                                        playerName = "(unknown)";
+                                        break;
+                                    }
+
+                                    playerName = GameData.Instance.GetPlayerByClient(clientData)?.PlayerName;
+                                } while (string.IsNullOrEmpty(playerName));
+
+                                Warning("Kicking " + playerName + " for not having Reactor installed");
+
+                                const int ChatMessageLimit = 100;
+
+                                var chatText = $"{playerName} tried joining without the following mods:";
+                                foreach (var mod in ModList.Current.Where(m => m.IsRequiredOnAllClients))
+                                {
+                                    chatText += $"\n- {mod}";
+                                }
+
+                                HudManager.Instance.Chat.AddChat(PlayerControl.LocalPlayer, chatText, false);
+
+                                if (DataManager.Settings.Multiplayer.ChatMode == QuickChatModes.FreeChatOrQuickChat)
+                                {
+                                    var truncatedChatText = chatText.Length > ChatMessageLimit
+                                        ? chatText[..(ChatMessageLimit - 3)] + "..."
+                                        : chatText;
+
+                                    // Write SendChat directly instead of using RpcSendChat so we can call AddChat ourselves
+                                    var messageWriter = AmongUsClient.Instance.StartRpcImmediately(PlayerControl.LocalPlayer.NetId, (byte) RpcCalls.SendChat, SendOption.Reliable);
+                                    messageWriter.Write(truncatedChatText);
+                                    messageWriter.EndMessage();
+                                }
+
+                                innerNetClient.KickPlayer(clientData.Id, false);
+                            }
+
+                            innerNetClient.StartCoroutine(CoKick());
+                        }
+                        else if (!Mod.Validate(reactorClientData?.Mods ?? Array.Empty<Mod>(), ModList.Current, out var reason))
+                        {
+                            innerNetClient.KickWithReason(clientData.Id, reason);
+                            __result = false;
+                            return false;
+                        }
+                    }
                 }
 
-                __result = false;
-                return false;
+                innerNetClient.StartCoroutine(innerNetClient.CoOnPlayerChangedScene(clientData, sceneName));
+            }
+            else
+            {
+                UnityEngine.Debug.Log($"Couldn't find client {clientId} to change scene to {sceneName}");
+                reader.Recycle();
             }
 
-            return true;
+            __result = false;
+            return false;
         }
     }
 
@@ -190,41 +188,42 @@ internal static class ClientPatches
             var sceneName = wrapper.GetParameter<string>("sceneName");
 
             // Check for the conditions when the scene change message should be sent
-            if (!innerNetClient.AmHost &&
-                innerNetClient.connection.State == ConnectionState.Connected &&
-                innerNetClient.ClientId >= 0)
+            if (innerNetClient.AmHost ||
+                innerNetClient.connection.State != ConnectionState.Connected ||
+                innerNetClient.ClientId < 0)
             {
-                var clientData = innerNetClient.FindClientById(innerNetClient.ClientId);
-                if (clientData != null)
-                {
-                    var writer = MessageWriter.Get(SendOption.Reliable);
-                    writer.StartMessage(Tags.GameData);
-                    writer.Write(innerNetClient.GameId);
-                    writer.StartMessage((byte) GameDataTypes.SceneChangeFlag);
-                    writer.WritePacked(innerNetClient.ClientId);
-                    writer.Write(sceneName);
-
-                    // PATCH - Inject ReactorHandshakeC2S
-                    Debug("Injecting ReactorHandshakeC2S to CoSendSceneChange");
-                    ReactorHeader.Write(writer);
-                    ModdedHandshakeC2S.Serialize(writer, ModList.Current);
-
-                    writer.EndMessage();
-                    writer.EndMessage();
-                    innerNetClient.SendOrDisconnect(writer);
-                    writer.Recycle();
-
-                    // Create a new coroutine to let AmongUsClient handle scene changes too
-                    innerNetClient.StartCoroutine(innerNetClient.CoOnPlayerChangedScene(clientData, sceneName));
-
-                    // Cancel this coroutine
-                    wrapper.State = -1;
-                    __result = false;
-                    return false;
-                }
+                return true;
+            }
+            var clientData = innerNetClient.FindClientById(innerNetClient.ClientId);
+            if (clientData == null)
+            {
+                return true;
             }
 
-            return true;
+            var writer = MessageWriter.Get(SendOption.Reliable);
+            writer.StartMessage(Tags.GameData);
+            writer.Write(innerNetClient.GameId);
+            writer.StartMessage((byte) GameDataTypes.SceneChangeFlag);
+            writer.WritePacked(innerNetClient.ClientId);
+            writer.Write(sceneName);
+
+            // PATCH - Inject ReactorHandshakeC2S
+            Debug("Injecting ReactorHandshakeC2S to CoSendSceneChange");
+            ReactorHeader.Write(writer);
+            ModdedHandshakeC2S.Serialize(writer, ModList.Current);
+
+            writer.EndMessage();
+            writer.EndMessage();
+            innerNetClient.SendOrDisconnect(writer);
+            writer.Recycle();
+
+            // Create a new coroutine to let AmongUsClient handle scene changes too
+            innerNetClient.StartCoroutine(innerNetClient.CoOnPlayerChangedScene(clientData, sceneName));
+
+            // Cancel this coroutine
+            wrapper.State = -1;
+            __result = false;
+            return false;
         }
     }
 
@@ -243,21 +242,22 @@ internal static class ClientPatches
             var wrapper = new Il2CppStateMachineWrapper<InnerNetClient>(__instance);
             var ownerId = wrapper.GetParameter<int>("_ownerId_5__2");
 
-            if (!__result && !AmongUsClient.Instance.AmHost && ownerId == AmongUsClient.Instance.ClientId)
+            if (__result || AmongUsClient.Instance.AmHost || ownerId != AmongUsClient.Instance.ClientId)
             {
-                var reader = wrapper.GetParameter<MessageReader>("reader");
-                if (reader.BytesRemaining >= ReactorHeader.Size && ReactorHeader.Read(reader))
+                return;
+            }
+            var reader = wrapper.GetParameter<MessageReader>("reader");
+            if (reader.BytesRemaining >= ReactorHeader.Size && ReactorHeader.Read(reader))
+            {
+                ModdedHandshakeS2C.Deserialize(reader, out var serverName, out var serverVersion, out _);
+                Debug($"Host is modded ({serverName} {serverVersion})");
+            }
+            else
+            {
+                Debug("Host is not modded");
+                if (!Mod.Validate(ModList.Current, [], out var reason))
                 {
-                    ModdedHandshakeS2C.Deserialize(reader, out var serverName, out var serverVersion, out _);
-                    Debug($"Host is modded ({serverName} {serverVersion})");
-                }
-                else
-                {
-                    Debug("Host is not modded");
-                    if (!Mod.Validate(ModList.Current, [], out var reason))
-                    {
-                        AmongUsClient.Instance.DisconnectWithReason(reason);
-                    }
+                    AmongUsClient.Instance.DisconnectWithReason(reason);
                 }
             }
         }

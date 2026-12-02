@@ -7,22 +7,14 @@ namespace Reactor.Networking.Attributes;
 /// <summary>
 /// Describes the <see cref="ModFlags"/> of the annotated plugin class.
 /// </summary>
+/// <param name="flags">Flags of the mod.</param>
 [AttributeUsage(AttributeTargets.Class)]
-public sealed class ReactorModFlagsAttribute : Attribute
+public sealed class ReactorModFlagsAttribute(ModFlags flags) : Attribute
 {
     /// <summary>
     /// Gets flags of the mod.
     /// </summary>
-    public ModFlags Flags { get; }
-
-    /// <summary>
-    /// Initializes a new instance of the <see cref="ReactorModFlagsAttribute"/> class.
-    /// </summary>
-    /// <param name="flags">Flags of the mod.</param>
-    public ReactorModFlagsAttribute(ModFlags flags)
-    {
-        Flags = flags;
-    }
+    public ModFlags Flags { get; } = flags;
 
     internal static ModFlags GetModFlags(Type type)
     {

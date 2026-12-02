@@ -13,7 +13,7 @@ namespace Reactor.Networking.Attributes;
 [AttributeUsage(AttributeTargets.Class)]
 public sealed class MessageConverterAttribute : Attribute
 {
-    private static readonly HashSet<Assembly> _registeredAssemblies = new();
+    private static readonly HashSet<Assembly> _registeredAssemblies = [];
 
     /// <summary>
     /// Registers all <see cref="MessageConverter{T}"/>s annotated with <see cref="MessageConverterAttribute"/> in the specified <paramref name="assembly"/>.
@@ -22,7 +22,7 @@ public sealed class MessageConverterAttribute : Attribute
     /// <param name="assembly">The assembly to search.</param>
     public static void Register(Assembly assembly)
     {
-        if (_registeredAssemblies.Add(assembly)) return;
+        if (!_registeredAssemblies.Add(assembly)) return;
 
         foreach (var type in assembly.GetTypes())
         {

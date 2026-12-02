@@ -9,7 +9,7 @@ namespace Reactor.Utilities.UI;
 /// Wrapper over <see cref="GenericPopup"/> that adds hyperlink and controller support.
 /// </summary>
 [RegisterInIl2Cpp]
-internal sealed class ReactorPopup : MonoBehaviour
+internal sealed class ReactorPopup(nint ptr) : MonoBehaviour(ptr)
 {
     private readonly Il2CppSystem.Collections.Generic.List<SelectableHyperLink> _selectableHyperLinks = new();
 

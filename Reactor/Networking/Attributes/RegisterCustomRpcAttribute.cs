@@ -11,24 +11,16 @@ namespace Reactor.Networking.Attributes;
 /// <summary>
 /// Automatically registers a rpc.
 /// </summary>
+/// <param name="id">The id of the rpc.</param>
 [AttributeUsage(AttributeTargets.Class)]
-public sealed class RegisterCustomRpcAttribute : Attribute
+public sealed class RegisterCustomRpcAttribute(uint id) : Attribute
 {
     private static readonly HashSet<Assembly> _registeredAssemblies = new();
 
     /// <summary>
     /// Gets the id of the rpc.
     /// </summary>
-    public uint Id { get; }
-
-    /// <summary>
-    /// Initializes a new instance of the <see cref="RegisterCustomRpcAttribute"/> class.
-    /// </summary>
-    /// <param name="id">The id of the rpc.</param>
-    public RegisterCustomRpcAttribute(uint id)
-    {
-        Id = id;
-    }
+    public uint Id { get; } = id;
 
     /// <summary>
     /// Registers all rpc's annotated with <see cref="RegisterCustomRpcAttribute"/> in the specified <paramref name="assembly"/>.
@@ -38,8 +30,7 @@ public sealed class RegisterCustomRpcAttribute : Attribute
     /// <param name="plugin">The plugin to register the rpc to.</param>
     public static void Register(Assembly assembly, BasePlugin plugin)
     {
-        if (_registeredAssemblies.Contains(assembly)) return;
-        _registeredAssemblies.Add(assembly);
+        if (!_registeredAssemblies.Add(assembly)) return;
 
         foreach (var type in assembly.GetTypes())
         {

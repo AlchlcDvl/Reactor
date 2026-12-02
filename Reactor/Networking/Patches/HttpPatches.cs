@@ -73,34 +73,35 @@ internal static class HttpPatches
             // Public lobby menu uses /api/games/filtered, code requests use /api/games/code,
             // creating a game uses /api/games.
             // So we need to match everything that contains /api/games
-            if (path.Contains("/api/games"))
+            if (!path.Contains("/api/games"))
             {
-                __result.add_completed((Action<AsyncOperation>) (_ =>
-                {
-                    if (!HttpUtils.IsSuccess(__instance.responseCode)) return;
-
-                    var responseHeader = __instance.GetResponseHeader("Client-Mods-Processed");
-
-                    if (responseHeader != null)
-                    {
-                        Debug("Connected to a modded HTTP matchmaking server");
-                    }
-                    else
-                    {
-                        Warning("Connected to a vanilla HTTP matchmaking server");
-                    }
-
-                    if (__instance.GetMethod() == UnityWebRequest.UnityWebRequestMethod.Get)
-                    {
-                        if (responseHeader == null && ModList.IsAnyModRequiredOnAllClients)
-                        {
-                            HandshakePopup.Show();
-                        }
-                    }
-
-                    LastConnection = (ServerManager.Instance.CurrentRegion.Cast<StaticHttpRegionInfo>(), responseHeader != null);
-                }));
+                return;
             }
+            __result.add_completed((Action<AsyncOperation>) (_ =>
+            {
+                if (!HttpUtils.IsSuccess(__instance.responseCode)) return;
+
+                var responseHeader = __instance.GetResponseHeader("Client-Mods-Processed");
+
+                if (responseHeader != null)
+                {
+                    Debug("Connected to a modded HTTP matchmaking server");
+                }
+                else
+                {
+                    Warning("Connected to a vanilla HTTP matchmaking server");
+                }
+
+                if (__instance.GetMethod() == UnityWebRequest.UnityWebRequestMethod.Get)
+                {
+                    if (responseHeader == null && ModList.IsAnyModRequiredOnAllClients)
+                    {
+                        HandshakePopup.Show();
+                    }
+                }
+
+                LastConnection = (ServerManager.Instance.CurrentRegion.Cast<StaticHttpRegionInfo>(), responseHeader != null);
+            }));
         }
     }
 
@@ -110,20 +111,21 @@ internal static class HttpPatches
         public static void Postfix(GameStartManager __instance)
         {
             if (AmongUsClient.Instance.NetworkMode != NetworkModes.OnlineGame) return;
-            if (ModList.IsAnyModRequiredOnAllClients && !IsCurrentRegionModded())
+            if (!ModList.IsAnyModRequiredOnAllClients || IsCurrentRegionModded())
             {
-                Warning("Vanilla region, locking public toggle");
+                return;
+            }
+            Warning("Vanilla region, locking public toggle");
 
-                __instance.HostPublicButton.enabled = false;
-                __instance.HostPrivateButton.transform.FindChild("Inactive").GetComponent<SpriteRenderer>().color = new Color(1, 1, 1, 0.5f);
+            __instance.HostPublicButton.enabled = false;
+            __instance.HostPrivateButton.transform.FindChild("Inactive").GetComponent<SpriteRenderer>().color = new Color(1, 1, 1, 0.5f);
 
-                var onClick = __instance.HostPrivateButton.OnClick = new Button.ButtonClickedEvent();
-                onClick.AddListener((Action) MakePublicDisallowedPopup.Show);
+            var onClick = __instance.HostPrivateButton.OnClick = new Button.ButtonClickedEvent();
+            onClick.AddListener((Action) MakePublicDisallowedPopup.Show);
 
-                if (AmongUsClient.Instance.AmHost && AmongUsClient.Instance.IsGamePublic)
-                {
-                    AmongUsClient.Instance.ChangeGamePublic(false);
-                }
+            if (AmongUsClient.Instance.AmHost && AmongUsClient.Instance.IsGamePublic)
+            {
+                AmongUsClient.Instance.ChangeGamePublic(false);
             }
         }
     }

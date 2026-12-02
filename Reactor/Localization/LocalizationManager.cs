@@ -1,4 +1,5 @@
 ﻿using System.Collections.Generic;
+using BepInEx.Unity.IL2CPP;
 using Il2CppInterop.Runtime.InteropTypes.Arrays;
 
 namespace Reactor.Localization;
@@ -8,7 +9,7 @@ namespace Reactor.Localization;
 /// </summary>
 public static class LocalizationManager
 {
-    private static readonly List<LocalizationProvider> _providers = new();
+    private static readonly List<LocalizationProvider> _providers = [];
 
     /// <summary>
     /// Gets registered <see cref="LocalizationProvider"/>s.
@@ -21,16 +22,14 @@ public static class LocalizationManager
     /// <param name="provider">A <see cref="LocalizationProvider"/> instance.</param>
     public static void Register(LocalizationProvider provider)
     {
-        if (!_providers.Contains(provider))
+        if (_providers.Contains(provider))
+            return;
+
+        _providers.Add(provider);
+
+        if (TranslationController.InstanceExists)
         {
-            _providers.Add(provider);
-
-            if (TranslationController.InstanceExists)
-            {
-                provider.SetLanguage(TranslationController.Instance.currentLanguage.languageID);
-            }
-
-            _providers.Sort((a, b) => b.Priority - a.Priority);
+            provider.SetLanguage(TranslationController.Instance.currentLanguage.languageID);
         }
     }
 
@@ -107,5 +106,15 @@ public static class LocalizationManager
         {
             provider.SetLanguage(newLanguage);
         }
+    }
+
+    internal static void Initialize()
+    {
+        IL2CPPChainloader.Instance.Finished += Organise;
+    }
+
+    private static void Organise()
+    {
+        _providers.Sort((a, b) => b.Priority - a.Priority);
     }
 }

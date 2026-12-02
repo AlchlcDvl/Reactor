@@ -10,7 +10,7 @@ namespace Reactor.Utilities;
 /// Dispatches actions on Unity main thread.
 /// </summary>
 [RegisterInIl2Cpp]
-public sealed class Dispatcher : MonoBehaviour
+public sealed class Dispatcher(nint ptr) : MonoBehaviour(ptr)
 {
     /// <summary>
     /// Gets the instance.

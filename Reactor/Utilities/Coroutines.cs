@@ -1,4 +1,3 @@
-using System;
 using System.Collections;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
@@ -14,13 +13,9 @@ namespace Reactor.Utilities;
 public static class Coroutines
 {
     [RegisterInIl2Cpp]
-    internal sealed class Component : MonoBehaviour
+    internal sealed class Component(nint ptr) : MonoBehaviour(ptr)
     {
         internal static Component? Instance { get; set; }
-
-        public Component(IntPtr ptr) : base(ptr)
-        {
-        }
 
         private void Awake()
         {
@@ -41,7 +36,7 @@ public static class Coroutines
     /// </summary>
     /// <param name="coroutine">The coroutine to start.</param>
     /// <returns>Specified <paramref name="coroutine"/>.</returns>
-    [return: NotNullIfNotNull("coroutine")]
+    [return: NotNullIfNotNull(nameof(coroutine))]
     public static IEnumerator? Start(IEnumerator? coroutine)
     {
         if (coroutine != null)

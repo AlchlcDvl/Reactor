@@ -9,13 +9,8 @@ namespace Reactor.Networking.Rpc;
 /// </summary>
 /// <typeparam name="TPlugin">The type of the plugin the the rpc is attached to.</typeparam>
 /// <typeparam name="TData">The type of the rpc data.</typeparam>
-public abstract class PlayerCustomRpc<TPlugin, TData> : CustomRpc<TPlugin, PlayerControl, TData> where TPlugin : BasePlugin
+public abstract class PlayerCustomRpc<TPlugin, TData>(TPlugin plugin, uint id) : CustomRpc<TPlugin, PlayerControl, TData>(plugin, id) where TPlugin : BasePlugin
 {
-    /// <inheritdoc />
-    protected PlayerCustomRpc(TPlugin plugin, uint id) : base(plugin, id)
-    {
-    }
-
     /// <summary>
     /// Sends this custom rpc on the local player with the specified <paramref name="data"/>.
     /// </summary>
@@ -55,13 +50,8 @@ public abstract class PlayerCustomRpc<TPlugin, TData> : CustomRpc<TPlugin, Playe
 /// Shorthand for <see cref="CustomRpc{TPlugin,TInnerNetObject}"/> with <see cref="PlayerControl"/> as the TInnerNetObject.
 /// </summary>
 /// <typeparam name="TPlugin">The type of the plugin the the rpc is attached to.</typeparam>
-public abstract class PlayerCustomRpc<TPlugin> : CustomRpc<TPlugin, PlayerControl> where TPlugin : BasePlugin
+public abstract class PlayerCustomRpc<TPlugin>(TPlugin plugin, uint id) : CustomRpc<TPlugin, PlayerControl>(plugin, id) where TPlugin : BasePlugin
 {
-    /// <inheritdoc />
-    protected PlayerCustomRpc(TPlugin plugin, uint id) : base(plugin, id)
-    {
-    }
-
     /// <summary>
     /// Sends this custom rpc on the local player.
     /// </summary>

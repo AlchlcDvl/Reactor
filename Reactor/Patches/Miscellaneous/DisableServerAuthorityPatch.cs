@@ -30,12 +30,12 @@ internal static class DisableServerAuthorityPatch
     [HarmonyPrefix]
     public static bool IsVersionModdedPatch(ref bool __result)
     {
-        if (Enabled)
+        if (!Enabled)
         {
-            __result = true;
-            return false;
+            return true;
         }
 
-        return true;
+        __result = true;
+        return false;
     }
 }

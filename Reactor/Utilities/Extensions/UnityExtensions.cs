@@ -18,7 +18,7 @@ public static class UnityExtensions
         return $"{color.r:X2}{color.g:X2}{color.b:X2}{color.a:X2}";
     }
 
-    /// <inheritdoc cref="ToHtmlStringRGBA(UnityEngine.Color32)"/>
+    /// <inheritdoc cref="ToHtmlStringRGBA(Color32)"/>
     public static string ToHtmlStringRGBA(this Color color)
     {
         return ((Color32) color).ToHtmlStringRGBA();

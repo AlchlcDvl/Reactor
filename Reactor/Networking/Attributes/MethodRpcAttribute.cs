@@ -18,7 +18,7 @@ namespace Reactor.Networking.Attributes;
 [AttributeUsage(AttributeTargets.Method)]
 public sealed class MethodRpcAttribute : Attribute
 {
-    private static readonly HashSet<Assembly> _registeredAssemblies = new();
+    private static readonly HashSet<Assembly> _registeredAssemblies = [];
 
     /// <summary>
     /// Gets the id of the rpc.
@@ -59,16 +59,11 @@ public sealed class MethodRpcAttribute : Attribute
     public MethodRpcAttribute(uint id)
     {
         Id = id;
-        TargetParameter = null;
-        HostOnly = false;
     }
 
     /// <inheritdoc cref="MethodRpcAttribute(uint)"/>
     public MethodRpcAttribute(object id)
     {
-        if (id is not Enum)
-            throw new ArgumentException("The id must either be uint or an enum value.", nameof(id));
-
         Id = Convert.ToUInt32(id, NumberFormatInfo.InvariantInfo);
     }
 

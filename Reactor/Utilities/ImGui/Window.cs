@@ -68,20 +68,21 @@ public class Window
     /// </summary>
     public virtual void OnGUI()
     {
-        if (Enabled)
+        if (!Enabled)
         {
-            if (Event.current.type == EventType.Layout)
-            {
-                Rect = Rect.ResetSize();
-            }
+            return;
+        }
+        if (Event.current.type == EventType.Layout)
+        {
+            Rect = Rect.ResetSize();
+        }
 
-            GUI.skin.label.wordWrap = false;
-            Rect = GUILayout.Window(Id, Rect, Func, Title, GUILayout.MinWidth(GUI.skin.label.CalcSize(new GUIContent(Title)).x * 2));
+        GUI.skin.label.wordWrap = false;
+        Rect = GUILayout.Window(Id, Rect, Func, Title, GUILayout.MinWidth(GUI.skin.label.CalcSize(new GUIContent(Title)).x * 2));
 
-            if ((Input.GetMouseButtonDown(0) || Input.GetMouseButtonDown(1)) && Rect.Contains(new Vector2(Input.mousePosition.x, Screen.height - Input.mousePosition.y)))
-            {
-                Input.ResetInputAxes();
-            }
+        if ((Input.GetMouseButtonDown(0) || Input.GetMouseButtonDown(1)) && Rect.Contains(new Vector2(Input.mousePosition.x, Screen.height - Input.mousePosition.y)))
+        {
+            Input.ResetInputAxes();
         }
     }
 }
