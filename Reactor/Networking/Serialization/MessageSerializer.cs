@@ -15,7 +15,7 @@ namespace Reactor.Networking.Serialization;
 /// </summary>
 public static class MessageSerializer
 {
-    private static Dictionary<Type, UnsafeMessageConverter?> MessageConverterMap { get; } = new();
+    private static ConcurrentDictionary<(Type Type, SearchMode Mode), UnsafeMessageConverter?> MessageConverterMap { get; } = new();
     private static List<UnsafeMessageConverter> MessageConverters { get; } = new();
     private static List<Type> GenericConverters { get; } = new();
 
@@ -26,13 +26,32 @@ public static class MessageSerializer
         Combined,
     }
 
-    internal static void ClearMaps()
+    private sealed class DelegateMessageConverter<T> : MessageConverter<T>
+    {
+        private readonly Action<MessageWriter, T> _writer;
+        private readonly Func<MessageReader, T> _reader;
+
+        public DelegateMessageConverter(Action<MessageWriter, T> writer, Func<MessageReader, T> reader)
+        {
+            _writer = writer ?? throw new ArgumentNullException(nameof(writer));
+            _reader = reader ?? throw new ArgumentNullException(nameof(reader));
+        }
+
+        public override void Write(MessageWriter writer, T value) => _writer(writer, value);
+
+        public override T Read(MessageReader reader, Type objectType) => _reader(reader);
+    }
+
+    internal static void WarmUp()
     {
         MessageConverterMap.Clear();
+
+        foreach (var type in _basicWriters.Keys)
+            WarmUp(type, true);
     }
 
     /// <summary>
-    /// Registers a MessageConverter.
+    /// Registers a MessageConverter type.
     /// </summary>
     /// <param name="type">The Type of the MessageConverter to be registered.</param>
     public static void Register(Type type)
@@ -56,7 +75,40 @@ public static class MessageSerializer
     }
 
     /// <summary>
-    /// Finds a MessageConverter for the specified <paramref name="type"/> by checking generic converters first, then basic converters.
+    /// Registers simple delegates to read and write a particular type.
+    /// </summary>
+    /// <typeparam name="T">The type to register.</typeparam>
+    /// <param name="writer">The writer delegate.</param>
+    /// <param name="reader">The reader delegate.</param>
+    public static void Register<T>(Action<MessageWriter, T> writer, Func<MessageReader, T> reader)
+    {
+        var type = typeof(T);
+
+        if (_basicReaders.ContainsKey(type) || _basicWriters.ContainsKey(type))
+            throw new ArgumentException($"Cannot override reading and writing for existing basic type {type.Name}", nameof(T));
+
+        var converter = new DelegateMessageConverter<T>(writer, reader);
+        MessageConverters.Add(converter);
+
+        MessageConverterMap.TryRemove((type, SearchMode.Basic), out _);
+        MessageConverterMap.TryRemove((type, SearchMode.Combined), out _);
+    }
+
+    /// <summary>
+    /// Pre-caches the converter search for the provided type, preventing freeze frames for the first RPC call.
+    /// </summary>
+    /// <param name="type">The type to warm up.</param>
+    /// <param name="warmArray">An optional flag to allow warming up the array counterpart.</param>
+    public static void WarmUp(Type type, bool warmArray = false)
+    {
+        FindConverter(type);
+
+        if (warmArray)
+            FindConverter(type.MakeArrayType());
+    }
+
+    /// <summary>
+    /// Finds a MessageConverter for the specified <paramref name="type"/> by checking basic converters first, then generic converters.
     /// </summary>
     /// <param name="type">The type of the object.</param>
     /// <returns>A MessageConverter that can convert the specified <see cref="Type"/>.</returns>
@@ -79,23 +131,15 @@ public static class MessageSerializer
     public static UnsafeMessageConverter? FindGenericConverter(Type type)
         => ResolveAndCache(type, SearchMode.Generic);
 
-    private static UnsafeMessageConverter? ResolveAndCache(Type type, SearchMode mode)
+    private static UnsafeMessageConverter? ResolveAndCache(Type type, SearchMode mode) => MessageConverterMap.GetOrAdd((type, mode), Resolve);
+
+    private static UnsafeMessageConverter? Resolve((Type Type, SearchMode Mode) key) => key.Mode switch
     {
-        if (MessageConverterMap.TryGetValue(type, out var value))
-            return value;
-
-        value = mode switch
-        {
-            SearchMode.Basic => FindBasicConverterInternal(type),
-            SearchMode.Generic => FindGenericConverterInternal(type),
-            SearchMode.Combined => FindBasicConverterInternal(type) ?? FindGenericConverterInternal(type),
-            _ => null,
-        };
-
-        MessageConverterMap[type] = value;
-
-        return value;
-    }
+        SearchMode.Basic => FindBasicConverterInternal(key.Type),
+        SearchMode.Generic => FindGenericConverterInternal(key.Type),
+        SearchMode.Combined => FindBasicConverter(key.Type) ?? FindGenericConverter(key.Type),
+        _ => null,
+    };
 
     private static UnsafeMessageConverter? FindBasicConverterInternal(Type type)
     {
@@ -112,11 +156,12 @@ public static class MessageSerializer
                 continue;
 
             var converterParams = converterTypeDef.GetGenericArguments();
+            var validationState = new bool?[converterParams.Length];
             var allSatisfy = true;
 
             for (var i = 0; i < mappedArgs.Length; i++)
             {
-                if (SatisfiesConstraints(mappedArgs[i], converterParams[i]))
+                if (SatisfiesConstraints(i, mappedArgs, converterParams, validationState))
                     continue;
 
                 allSatisfy = false;
@@ -129,9 +174,8 @@ public static class MessageSerializer
             var genericConverterType = converterTypeDef.MakeGenericType(mappedArgs);
             var converterInstance = (UnsafeMessageConverter) CreateObject(genericConverterType)!;
 
-            MessageConverters.Add(converterInstance);
-
-            return converterInstance;
+            if (converterInstance.CanConvert(type))
+                return converterInstance;
         }
 
         return null;
@@ -144,91 +188,245 @@ public static class MessageSerializer
         if (baseType == null)
             return null;
 
+        var converterParams = converterTypeDef.GetGenericArguments();
+        var mappedArgs = new Type[converterParams.Length];
+
         if (baseType == typeof(UnsafeMessageConverter))
         {
-            var converterParams = converterTypeDef.GetGenericArguments();
-
             if (converterParams.Length == 1)
-                return new[] { targetType };
+            {
+                mappedArgs[0] = targetType;
+            }
+            else if (targetType.IsGenericType && converterParams.Length == targetType.GetGenericArguments().Length)
+            {
+                var targetArgs = targetType.GetGenericArguments();
 
-            if (targetType.IsGenericType && converterParams.Length == targetType.GetGenericArguments().Length)
-                return targetType.GetGenericArguments();
-
-            return null;
+                for (var i = 0; i < targetArgs.Length; i++)
+                    mappedArgs[i] = targetArgs[i];
+            }
+            else
+            {
+                return null;
+            }
         }
+        else if (baseType.IsGenericType)
+        {
+            var templateType = baseType.GetGenericArguments()[0];
 
-        if (!baseType.IsGenericType)
-            return null;
-
-        var templateType = baseType.GetGenericArguments()[0];
-
-        if (templateType.IsGenericParameter)
-            return new[] { targetType };
-
-        if (!templateType.IsGenericType || !targetType.IsGenericType)
+            if (!TryMatchType(templateType, targetType, mappedArgs))
+                return null;
+        }
+        else
         {
             return null;
         }
+
+        // Infer unmapped parameters
+        bool progress;
+
+        do
+        {
+            progress = false;
+
+            for (var i = 0; i < converterParams.Length; i++)
+            {
+                var mapped = mappedArgs[i];
+
+                if (mapped == null)
+                    continue;
+
+                foreach (var constraint in converterParams[i].GetGenericParameterConstraints())
+                {
+                    if (!constraint.IsGenericType || !constraint.ContainsGenericParameters)
+                        continue;
+
+                    var matchInHierarchy = FindGenericMatchInHierarchy(mapped, constraint.GetGenericTypeDefinition());
+
+                    if (matchInHierarchy == null)
+                        return null;
+
+                    var beforeCount = mappedArgs.Count(t => t != null);
+
+                    if (!TryMatchType(constraint, matchInHierarchy, mappedArgs))
+                        return null;
+
+                    if (mappedArgs.Count(t => t != null) > beforeCount)
+                        progress = true;
+                }
+            }
+        }
+        while (progress && Array.Exists(mappedArgs, t => t == null));
+
+        return Array.Exists(mappedArgs, t => t == null) ? null : mappedArgs!;
+    }
+
+    private static bool TryMatchType(Type templateType, Type targetType, Type?[] mappedArgs)
+    {
+        if (templateType.IsGenericParameter)
+        {
+            var pos = templateType.GenericParameterPosition;
+
+            if (mappedArgs[pos] != null)
+                return mappedArgs[pos] == targetType;
+
+            mappedArgs[pos] = targetType;
+            return true;
+        }
+
+        if (templateType.IsArray && targetType.IsArray)
+        {
+            return templateType.GetArrayRank() == targetType.GetArrayRank()
+                && TryMatchType(templateType.GetElementType()!, targetType.GetElementType()!, mappedArgs);
+        }
+
+        if (!templateType.IsGenericType || !targetType.IsGenericType)
+            return templateType == targetType;
+
+        if (templateType.GetGenericTypeDefinition() != targetType.GetGenericTypeDefinition())
+            return false;
 
         var templateArgs = templateType.GetGenericArguments();
         var targetArgs = targetType.GetGenericArguments();
 
-        if (templateArgs.Length != targetArgs.Length)
-            return null;
-
-        var mappedArgs = new Type[converterTypeDef.GetGenericArguments().Length];
-
         for (var i = 0; i < templateArgs.Length; i++)
         {
-            var templateArg = templateArgs[i];
-            var targetArg = targetArgs[i];
-
-            if (templateArg.IsGenericParameter)
-                mappedArgs[templateArg.GenericParameterPosition] = targetArg;
-            else if (templateArg != targetArg)
-                return null;
-        }
-
-        return mappedArgs.Any(t => t == null) ? null : mappedArgs;
-    }
-
-    private static bool SatisfiesConstraints(Type targetType, Type genericParam)
-    {
-        var attributes = genericParam.GenericParameterAttributes;
-
-        // struct constraint
-        if (attributes.HasFlag(GenericParameterAttributes.NotNullableValueTypeConstraint) && !targetType.IsValueType)
-            return false;
-
-        // class constraint
-        if (attributes.HasFlag(GenericParameterAttributes.ReferenceTypeConstraint) && targetType.IsValueType)
-            return false;
-
-        // new() constraint
-        if (attributes.HasFlag(GenericParameterAttributes.DefaultConstructorConstraint) && !targetType.IsValueType && _constructors.GetOrAdd(targetType, GetConstruct) == null)
-            return false;
-
-        // notnull constraint
-        if (genericParam.CustomAttributes.Any(a => a.AttributeType.Name == "NullableAttribute"))
-        {
-            if (Nullable.GetUnderlyingType(targetType) != null)
-                return false;
-
-            // Nullable reference types cannot be distinguished, so we let them through here
-        }
-
-        // Explicit type constraints
-        foreach (var constraint in genericParam.GetGenericParameterConstraints())
-        {
-            var check = constraint == typeof(Enum)
-                ? !targetType.IsEnum
-                : !constraint.IsAssignableFrom(targetType);
-
-            if (check)
+            if (!TryMatchType(templateArgs[i], targetArgs[i], mappedArgs))
                 return false;
         }
 
         return true;
+    }
+
+    private static Type? FindGenericMatchInHierarchy(Type concreteType, Type genericTypeDef)
+    {
+        if (genericTypeDef.IsInterface)
+        {
+            if (concreteType.IsInterface && concreteType.IsGenericType && concreteType.GetGenericTypeDefinition() == genericTypeDef)
+                return concreteType;
+
+            return concreteType.GetInterfaces()
+                .FirstOrDefault(i => i.IsGenericType && i.GetGenericTypeDefinition() == genericTypeDef);
+        }
+
+        for (var current = concreteType; current != null && current != typeof(object); current = current.BaseType)
+        {
+            if (current.IsGenericType && current.GetGenericTypeDefinition() == genericTypeDef)
+                return current;
+        }
+
+        return null;
+    }
+
+    private static bool SatisfiesConstraints(int index, Type[] mappedArgs, Type[] converterParams, bool?[] validationState)
+    {
+        if (validationState[index].HasValue)
+            return validationState[index]!.Value;
+
+        // Default to true during recursion to prevent infinite loops on cyclic constraints
+        validationState[index] = true;
+
+        var targetType = mappedArgs[index];
+        var genericParam = converterParams[index];
+        var attributes = genericParam.GenericParameterAttributes;
+
+        // struct constraint
+        if (attributes.HasFlag(GenericParameterAttributes.NotNullableValueTypeConstraint))
+        {
+            if (!targetType.IsValueType || Nullable.GetUnderlyingType(targetType) != null)
+                return (validationState[index] = false).Value;
+        }
+
+        // class constraint
+        if (attributes.HasFlag(GenericParameterAttributes.ReferenceTypeConstraint) && targetType.IsValueType)
+            return (validationState[index] = false).Value;
+
+        // new() constraint
+        if (attributes.HasFlag(GenericParameterAttributes.DefaultConstructorConstraint)
+            && !targetType.IsValueType
+            && (targetType.IsAbstract || targetType.GetConstructor(Type.EmptyTypes) == null))
+        {
+            return (validationState[index] = false).Value;
+        }
+
+        // notnull constraint
+        if (HasNotNullConstraint(genericParam) && Nullable.GetUnderlyingType(targetType) != null)
+            return (validationState[index] = false).Value;
+
+        // Explicit type constraints
+        foreach (var constraint in genericParam.GetGenericParameterConstraints())
+        {
+            if (constraint == typeof(Enum))
+            {
+                if (!targetType.IsEnum)
+                    return (validationState[index] = false).Value;
+            }
+            else
+            {
+                var closedConstraint = CloseConstraint(constraint, mappedArgs, converterParams, validationState);
+
+                if (closedConstraint == null || !closedConstraint.IsAssignableFrom(targetType))
+                    return (validationState[index] = false).Value;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool HasNotNullConstraint(Type genericParam)
+    {
+        var nullableAttr = genericParam.CustomAttributes
+            .FirstOrDefault(a => a.AttributeType.Name == "NullableAttribute");
+
+        if (nullableAttr is { ConstructorArguments.Count: 1 })
+        {
+            var arg = nullableAttr.ConstructorArguments[0];
+
+            if (arg.ArgumentType == typeof(byte))
+                return (byte) arg.Value! == 1;
+
+            if (arg.ArgumentType == typeof(byte[]) && arg.Value is IReadOnlyCollection<CustomAttributeTypedArgument> { Count: > 0 } bytes)
+                return (byte) bytes.First().Value! == 1;
+        }
+
+        var contextAttr = genericParam.DeclaringType?.CustomAttributes
+            .FirstOrDefault(a => a.AttributeType.Name == "NullableContextAttribute");
+
+        if (contextAttr is { ConstructorArguments.Count: 1 })
+            return (byte) contextAttr.ConstructorArguments[0].Value! == 1;
+
+        return false;
+    }
+
+    private static Type? CloseConstraint(Type constraint, Type[] mappedArgs, Type[] converterParams, bool?[] validationState)
+    {
+        if (constraint.IsGenericParameter)
+        {
+            var pos = constraint.GenericParameterPosition;
+            if (pos >= mappedArgs.Length)
+                return null;
+
+            // Validate referenced parameter (e.g., TAsset) before using it to close a generic constraint
+            return SatisfiesConstraints(pos, mappedArgs, converterParams, validationState)
+                ? mappedArgs[pos]
+                : null;
+        }
+
+        if (!constraint.IsGenericType || !constraint.ContainsGenericParameters)
+            return constraint;
+
+        var args = constraint.GetGenericArguments();
+
+        for (var i = 0; i < args.Length; i++)
+        {
+            var closedArg = CloseConstraint(args[i], mappedArgs, converterParams, validationState);
+
+            if (closedArg == null)
+                return null;
+
+            args[i] = closedArg;
+        }
+
+        return constraint.GetGenericTypeDefinition().MakeGenericType(args);
     }
 
     /// <summary>
@@ -274,6 +472,14 @@ public static class MessageSerializer
 
         var type = @object.GetType();
 
+        var converter = FindConverter(type);
+
+        if (converter != null)
+        {
+            converter.UnsafeWrite(writer, @object);
+            return;
+        }
+
         if (_basicWriters.TryGetValue(type, out var writeAction))
         {
             writeAction(writer, @object);
@@ -292,7 +498,7 @@ public static class MessageSerializer
             return;
         }
 
-        if (type.IsArray)
+        if (type.IsSZArray)
         {
             var array = (Array) @object;
             writer.WritePacked(array.Length);
@@ -300,14 +506,6 @@ public static class MessageSerializer
             foreach (var element in array)
                 writer.Serialize(element);
 
-            return;
-        }
-
-        var converter = FindConverter(type);
-
-        if (converter != null)
-        {
-            converter.UnsafeWrite(writer, @object);
             return;
         }
 
@@ -348,6 +546,13 @@ public static class MessageSerializer
     /// <returns>An <see cref="object"/> from the <paramref name="reader"/>.</returns>
     public static object Deserialize(this MessageReader reader, Type objectType)
     {
+        var converter = FindConverter(objectType);
+
+        if (converter != null)
+        {
+            return converter.UnsafeRead(reader, objectType);
+        }
+
         if (_basicReaders.TryGetValue(objectType, out var readDel))
         {
             return readDel(reader);
@@ -365,7 +570,7 @@ public static class MessageSerializer
             return instance;
         }
 
-        if (objectType.IsArray)
+        if (objectType.IsSZArray)
         {
             var count = reader.ReadPackedInt32();
             var elemType = objectType.GetElementType()!;
@@ -377,13 +582,6 @@ public static class MessageSerializer
             return array;
         }
 
-        var converter = FindConverter(objectType);
-
-        if (converter != null)
-        {
-            return converter.UnsafeRead(reader, objectType);
-        }
-
         throw new NotSupportedException("Couldn't deserialize " + objectType.Name);
     }
 
@@ -391,6 +589,9 @@ public static class MessageSerializer
 
     private static object CreateObject(Type objectType)
     {
+        if (objectType.IsValueType)
+            return Activator.CreateInstance(objectType)!;
+
         var construct = _constructors.GetOrAdd(objectType, GetConstruct);
 
         if (construct != null)
