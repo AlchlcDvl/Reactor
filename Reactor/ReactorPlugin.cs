@@ -68,6 +68,7 @@ public partial class ReactorPlugin : BasePlugin
 
         ReactorVersionShower.Initialize();
         FreeNamePatch.Initialize();
+        LocalizationManager.Initialize();
         DefaultBundle.Load();
 
         SceneManager.add_sceneLoaded((Action<Scene, LoadSceneMode>) ((scene, _) =>
