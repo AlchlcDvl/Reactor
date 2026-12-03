@@ -16,7 +16,7 @@ public static class DefaultBundle
 
     internal static void Load()
     {
-        var bundle = AssetBundleManager.Load("default");
+        var bundle = AssetBundleManager.Load(typeof(DefaultBundle).Assembly, "default");
 
         var backupShader = bundle.LoadAsset<Shader>("UI-Default");
 

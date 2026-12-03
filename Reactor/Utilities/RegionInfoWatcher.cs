@@ -23,28 +23,29 @@ internal sealed class RegionInfoWatcher : IDisposable
         Watcher.Changed += (_, e) =>
         {
             var fileInfo = new FileInfo(e.FullPath);
-            if (fileInfo.Exists && fileInfo.Length > 0)
+            if (!fileInfo.Exists || fileInfo.Length <= 0)
             {
-                if (IgnoreNext)
+                return;
+            }
+            if (IgnoreNext)
+            {
+                IgnoreNext = false;
+                return;
+            }
+
+            Dispatcher.Instance.Enqueue(() =>
+            {
+                ServerManager.Instance.LoadServers();
+
+                Object.FindObjectOfType<RegionTextMonitor>()?.Start();
+                if (Object.FindObjectOfType<RegionMenu>() is { } regionMenu)
                 {
-                    IgnoreNext = false;
-                    return;
+                    regionMenu.OnDisable();
+                    regionMenu.OnEnable();
                 }
 
-                Dispatcher.Instance.Enqueue(() =>
-                {
-                    ServerManager.Instance.LoadServers();
-
-                    Object.FindObjectOfType<RegionTextMonitor>()?.Start();
-                    if (Object.FindObjectOfType<RegionMenu>() is { } regionMenu)
-                    {
-                        regionMenu.OnDisable();
-                        regionMenu.OnEnable();
-                    }
-
-                    Info("Region file reloaded");
-                });
-            }
+                Info("Region file reloaded");
+            });
         };
 
         Watcher.EnableRaisingEvents = true;
@@ -74,16 +75,16 @@ internal sealed class RegionInfoWatcher : IDisposable
             // which is undesireable. So we check if the write makes a
             // change to the file on disk and if it would write the same
             // file again, stop AU from actually writing it.
-            if (ServerManager.Instance && path == ServerManager.Instance.serverInfoFileJson)
+            if (!ServerManager.Instance || path != ServerManager.Instance.serverInfoFileJson)
             {
-                var continueWrite = !File.Exists(path) || File.ReadAllText(path) != contents;
-                Debug($"Continue serverInfoFile write? {continueWrite}");
-                // If we will write, ignore the next change action from the observer.
-                PluginSingleton<ReactorPlugin>.Instance.RegionInfoWatcher.IgnoreNext = continueWrite;
-                return continueWrite;
+                return true;
             }
 
-            return true;
+            var continueWrite = !File.Exists(path) || File.ReadAllText(path) != contents;
+            Debug($"Continue serverInfoFile write? {continueWrite}");
+            // If we will write, ignore the next change action from the observer.
+            PluginSingleton<ReactorPlugin>.Instance.RegionInfoWatcher.IgnoreNext = continueWrite;
+            return continueWrite;
         }
     }
 }

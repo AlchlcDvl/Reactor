@@ -4,7 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
-using Il2CppInterop.Runtime.InteropTypes.Arrays;
+using Reactor.Utilities.Extensions;
 using UnityEngine;
 
 namespace Reactor.Utilities;
@@ -100,24 +100,21 @@ public static class AssetBundleManager
         return false;
     }
 
-    private static bool TryLoadResource(Assembly assembly, string fileName, [NotNullWhen(true)] out Il2CppStructArray<byte>? data)
+    private static bool TryLoadResource(Assembly assembly, string fileName, [NotNullWhen(true)] out StreamExtensions.StreamWrapper? data)
     {
         var resourceName = assembly.GetManifestResourceNames().SingleOrDefault(n => n.EndsWith(fileName, StringComparison.Ordinal));
-        if (resourceName != null)
+
+        if (resourceName == null)
         {
-            Debug($"Loading an asset bundle from {resourceName}");
-
-            using var stream = assembly.GetManifestResourceStream(resourceName) ?? throw new InvalidOperationException("Resource stream was null");
-
-            var length = (int) stream.Length;
-            data = new Il2CppStructArray<byte>(length);
-            if (stream.Read([.. data]) < length) throw new IOException("Failed to read in full");
-
-            return true;
+            data = null;
+            return false;
         }
 
-        data = null;
-        return false;
+        Debug($"Loading an asset bundle from {resourceName}");
+
+        var stream = assembly.GetManifestResourceStream(resourceName) ?? throw new InvalidOperationException("Resource stream was null");
+        data = stream.AsIl2Cpp();
+        return true;
     }
 
     /// <summary>
@@ -140,8 +137,8 @@ public static class AssetBundleManager
     /// <exception cref="AssetBundleNotFoundException">Couldn't find an asset bundle named <paramref name="name"/>.</exception>
     public static AssetBundle Load(Assembly assembly, string name)
     {
-        return TryLoad(assembly, GetFileName(name, includeArchitecture: true))
-               ?? TryLoad(assembly, GetFileName(name, includeArchitecture: false))
+        return TryLoad(assembly, GetFileName(name, true))
+               ?? TryLoad(assembly, GetFileName(name, false))
                ?? throw new AssetBundleNotFoundException(name);
     }
 
@@ -154,7 +151,9 @@ public static class AssetBundleManager
 
         if (TryLoadResource(assembly, fileName, out var data))
         {
-            return AssetBundle.LoadFromMemory(data);
+            var bundle = AssetBundle.LoadFromStream(data);
+            data.Dispose();
+            return bundle;
         }
 
         return null;
@@ -180,8 +179,8 @@ public static class AssetBundleManager
     /// <exception cref="AssetBundleNotFoundException">Couldn't find an asset bundle named <paramref name="name"/>.</exception>
     public static AssetBundleCreateRequest LoadAsync(Assembly assembly, string name)
     {
-        return TryLoadAsync(assembly, GetFileName(name, includeArchitecture: true))
-               ?? TryLoadAsync(assembly, GetFileName(name, includeArchitecture: false))
+        return TryLoadAsync(assembly, GetFileName(name, true))
+               ?? TryLoadAsync(assembly, GetFileName(name, false))
                ?? throw new AssetBundleNotFoundException(name);
     }
 
@@ -194,7 +193,7 @@ public static class AssetBundleManager
 
         if (TryLoadResource(assembly, fileName, out var data))
         {
-            return AssetBundle.LoadFromMemoryAsync(data);
+            return AssetBundle.LoadFromStreamAsync(data);
         }
 
         return null;

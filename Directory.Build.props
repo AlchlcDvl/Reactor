@@ -5,6 +5,8 @@
         <DebugType>embedded</DebugType>
         <Nullable>enable</Nullable>
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+        <GenerateFullPaths>false</GenerateFullPaths>
+        <PathMap>$(MSBuildProjectDirectory)=.</PathMap>
 
         <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
 

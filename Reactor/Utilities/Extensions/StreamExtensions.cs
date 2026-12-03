@@ -22,7 +22,7 @@ public static class StreamExtensions
         private readonly Stream _stream;
 
         /// <inheritdoc />
-        public StreamWrapper(IntPtr pointer) : base(pointer)
+        public StreamWrapper(nint pointer) : base(pointer)
         {
             throw new NotSupportedException("This shouldn't ever be called because StreamWrapper is injected from managed side");
         }
